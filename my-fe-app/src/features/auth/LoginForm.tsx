@@ -8,6 +8,7 @@ import type { LoginBody } from '../../services/auth.service';
 import buttons from '../../styles/buttons.module.css';
 import styles from './auth.module.css';
 import { passwordFieldClassNames, textFieldClassNames } from './fieldClassNames';
+import { GoogleSignIn } from './GoogleSignIn';
 
 
 type Props = { onSwitch: () => void };
@@ -52,6 +53,8 @@ export function LoginForm({ onSwitch }: Props) {
           {submit.loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
       </form>
+
+      <GoogleSignIn />
 
       <p className={styles.switch}>
         Chưa có tài khoản?{' '}

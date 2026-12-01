@@ -1,4 +1,7 @@
-import { Alert, Badge, Button, Card, Group, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Badge, Box, Button, Card, Group, Select, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core';
+import { DateInput } from '@mantine/dates';
+import dayjs from 'dayjs';
+import 'dayjs/locale/vi';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -9,6 +12,7 @@ import {
   type HostSide,
 } from '../../services/event.service';
 import { getErrorMessage } from '../../services/http';
+import { PlacePicker, type PickedPlace } from './PlacePicker';
 import { useEvents } from './useEvents';
 
 const EVENT_TYPE_OPTIONS: { value: EventType; label: string }[] = [
@@ -163,6 +167,19 @@ type EventFormProps = {
   onSaved: () => Promise<void>;
 };
 
+// Giờ nhập tay theo HH:mm (00:00 đến 23:59), khớp với backend
+const TIME_PATTERN = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+const timeError = (value: string): string | undefined =>
+  value && !TIME_PATTERN.test(value) ? "Nhập giờ dạng HH:mm, ví dụ 18:30" : undefined;
+
+// yyyy-mm-dd <-> Date cho DateInput
+const isoToDate = (iso: string): Date | null => {
+  if (!iso) return null;
+  const [y = 0, m = 1, d = 1] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const dateToIso = (d: Date | null): string => (d ? dayjs(d).format('YYYY-MM-DD') : '');
+
 function EventForm({ invitationId, etag, initial, onCancel, onSaved }: EventFormProps) {
   const isEdit = initial !== undefined;
 
@@ -175,11 +192,70 @@ function EventForm({ invitationId, etag, initial, onCancel, onSaved }: EventForm
   const [venue, setVenue] = useState(initial?.venue_name ?? '');
   const [address, setAddress] = useState(initial?.address ?? '');
   const [mapsUrl, setMapsUrl] = useState(initial?.maps_url ?? '');
+  const [latitude, setLatitude] = useState<number | null>(initial?.latitude ?? null);
+  const [longitude, setLongitude] = useState<number | null>(initial?.longitude ?? null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [locateMsg, setLocateMsg] = useState<string | null>(null);
 
   const mapsInvalid = mapsUrl.trim() !== '' && !/^https?:\/\//i.test(mapsUrl.trim());
-  const canSave = !!eventType && !!hostSide && !mapsInvalid && !saving;
+  // Giờ kết thúc phải sau giờ bắt đầu
+  const timeOrderInvalid = !!startTime && !!endTime && TIME_PATTERN.test(startTime) && TIME_PATTERN.test(endTime) && endTime <= startTime;
+  const timesInvalid = !!timeError(startTime) || !!timeError(endTime) || timeOrderInvalid;
+  const canSave = !!eventType && !!hostSide && !mapsInvalid && !timesInvalid && !saving;
+
+  // Chọn địa điểm từ Google Maps thì điền các ô và lưu tọa độ
+  const onPick = (place: PickedPlace) => {
+    setVenue(place.name);
+    setAddress(place.address);
+    setLatitude(place.latitude);
+    setLongitude(place.longitude);
+    setMapsUrl(place.mapsUrl ?? '');
+  };
+
+  // Sửa tay địa chỉ thì tọa độ cũ không còn đúng nữa
+  const editAddress = (value: string) => {
+    setAddress(value);
+    setLatitude(null);
+    setLongitude(null);
+  };
+
+  // Đổi địa chỉ thành tọa độ để ghim đúng điểm trên bản đồ (OpenStreetMap, không cần khóa)
+  const locate = async () => {
+    const q = `${venue} ${address}`.trim();
+    if (!q) {
+      setLocateMsg('Nhập tên địa điểm hoặc địa chỉ trước.');
+      return;
+    }
+    setLocating(true);
+    setLocateMsg(null);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=vi&countrycodes=vn&q=${encodeURIComponent(q)}`,
+      );
+      const hits = (await res.json()) as { lat: string; lon: string; display_name: string }[];
+      const hit = hits[0];
+      if (!hit) {
+        setLocateMsg('Không tìm thấy vị trí. Hãy ghi địa chỉ cụ thể hơn, hoặc dùng ô tìm kiếm Google ở trên.');
+        return;
+      }
+      setLatitude(Number(hit.lat));
+      setLongitude(Number(hit.lon));
+      setLocateMsg(`Đã đặt ghim tại: ${hit.display_name}`);
+    } catch {
+      setLocateMsg('Không kết nối được dịch vụ tìm vị trí. Thử lại sau.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const previewSrc =
+    latitude !== null && longitude !== null
+      ? `https://www.google.com/maps?q=${latitude},${longitude}&z=16&output=embed`
+      : venue.trim() || address.trim()
+        ? `https://www.google.com/maps?q=${encodeURIComponent(`${venue} ${address}`.trim())}&z=15&output=embed`
+        : null;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -196,6 +272,8 @@ function EventForm({ invitationId, etag, initial, onCancel, onSaved }: EventForm
       timezone: TIMEZONE,
       venue_name: orNull(venue),
       address: orNull(address),
+      latitude,
+      longitude,
       maps_url: orNull(mapsUrl),
     };
 
@@ -248,13 +326,52 @@ function EventForm({ invitationId, etag, initial, onCancel, onSaved }: EventForm
           />
 
           <SimpleGrid cols={{ base: 1, sm: 3 }}>
-            <TextInput label="Ngày" type="date" value={eventDate} onChange={(e) => setEventDate(e.currentTarget.value)} />
-            <TextInput label="Giờ bắt đầu" type="time" value={startTime} onChange={(e) => setStartTime(e.currentTarget.value)} />
-            <TextInput label="Giờ kết thúc" type="time" value={endTime} onChange={(e) => setEndTime(e.currentTarget.value)} />
+            <DateInput
+              label="Ngày"
+              locale="vi"
+              valueFormat="DD/MM/YYYY"
+              placeholder="Chọn ngày"
+              clearable
+              value={isoToDate(eventDate)}
+              onChange={(d) => setEventDate(dateToIso(d))}
+            />
+            <TextInput
+              label="Giờ bắt đầu"
+              placeholder="18:30"
+              maxLength={5}
+              value={startTime}
+              onChange={(e) => setStartTime(e.currentTarget.value)}
+              error={timeError(startTime)}
+            />
+            <TextInput
+              label="Giờ kết thúc"
+              placeholder="21:00"
+              maxLength={5}
+              value={endTime}
+              onChange={(e) => setEndTime(e.currentTarget.value)}
+              error={timeError(endTime) ?? (timeOrderInvalid ? "Giờ kết thúc phải sau giờ bắt đầu" : undefined)}
+            />
           </SimpleGrid>
 
+          <PlacePicker onPick={onPick} />
+
           <TextInput label="Tên địa điểm" maxLength={200} value={venue} onChange={(e) => setVenue(e.currentTarget.value)} />
-          <TextInput label="Địa chỉ" maxLength={500} value={address} onChange={(e) => setAddress(e.currentTarget.value)} />
+          <TextInput label="Địa chỉ" maxLength={500} value={address} onChange={(e) => editAddress(e.currentTarget.value)} />
+          <Group justify="space-between" align="center">
+            <Button variant="light" color="pink" radius="md" size="xs" loading={locating} onClick={() => void locate()}>
+              Đặt ghim theo địa chỉ
+            </Button>
+            {latitude !== null && longitude !== null && (
+              <Text fz="xs" c="dimmed">
+                Ghim: {latitude.toFixed(5)}, {longitude.toFixed(5)}
+              </Text>
+            )}
+          </Group>
+          {locateMsg && (
+            <Text fz="sm" c="dimmed">
+              {locateMsg}
+            </Text>
+          )}
           <TextInput
             label="Link bản đồ (không bắt buộc)"
             placeholder="https://..."
@@ -263,6 +380,22 @@ function EventForm({ invitationId, etag, initial, onCancel, onSaved }: EventForm
             error={mapsInvalid ? 'Link phải bắt đầu bằng http:// hoặc https://' : undefined}
             onChange={(e) => setMapsUrl(e.currentTarget.value)}
           />
+
+          {previewSrc && (
+            <Box>
+              <Text fz="sm" fw={500} mb={4}>
+                Xem trước bản đồ
+              </Text>
+              <Box
+                component="iframe"
+                title="Xem trước bản đồ"
+                src={previewSrc}
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                style={{ width: '100%', height: 220, border: 0, borderRadius: 12 }}
+              />
+            </Box>
+          )}
 
           <Group justify="flex-end">
             <Button variant="subtle" color="gray" onClick={onCancel}>

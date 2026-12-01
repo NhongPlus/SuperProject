@@ -75,16 +75,28 @@ export function InvitationsPage() {
                                 <Text fz="xs" c="dimmed">
                                     Cập nhật {formatDateTime(inv.updated_at)}
                                 </Text>
-                                <Button
-                                    component={Link}
-                                    to={`${ROUTES.invitations}/${inv.id}`}
-                                    variant="outline"
-                                    color="dark"
-                                    radius="md"
-                                    mt="auto"
-                                >
-                                    Chỉnh sửa
-                                </Button>
+                                <Group grow mt="auto" gap="sm">
+                                    <Button
+                                        component={Link}
+                                        to={`${ROUTES.invitations}/${inv.id}`}
+                                        variant="outline"
+                                        color="dark"
+                                        radius="md"
+                                    >
+                                        Chỉnh sửa
+                                    </Button>
+                                    <Button
+                                        component={Link}
+                                        to={`/${inv.slug}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        color="pink"
+                                        radius="md"
+                                        disabled={!isPublished(inv)}
+                                    >
+                                        Xem thiệp
+                                    </Button>
+                                </Group>
                             </Stack>
                         </Card>
                     ))}

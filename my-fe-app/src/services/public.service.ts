@@ -15,7 +15,25 @@ export type PublicEventDto = {
   address: string | null;
   maps_url: string | null;
   display_name: string;
+  lunar_date: PublicLunarDto | null;
 };
+
+export type PublicLunarDto = {
+  day: number;
+  month: number;
+  year: number;
+  is_leap_month: boolean;
+  year_name: string;
+};
+
+export type PublicMediaDto = {
+  kind: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+};
+
+export type PublicAlbumDto = { id: string; title: string; position: number };
 
 export type PublicInvitationDto = {
   slug: string;
@@ -24,6 +42,13 @@ export type PublicInvitationDto = {
   content_schema_version: number;
   content: InvitationContentDto;
   events: PublicEventDto[];
+  cover_media_id: string | null;
+  groom_photo_media_id: string | null;
+  bride_photo_media_id: string | null;
+  music_media_id: string | null;
+  albums: PublicAlbumDto[];
+  gallery: { media_id: string; album_id: string | null }[];
+  media_by_id: Record<string, PublicMediaDto>;
   published_at: string;
   updated_at: string;
 };

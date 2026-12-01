@@ -1,10 +1,11 @@
 import { Alert, Box, Button, Container, Group, Skeleton, Stack, Text } from '@mantine/core';
 import { IconArrowLeft } from '@tabler/icons-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../../features/auth/AuthContext';
 import { TemplatePreview } from '../../features/templates/TemplatePreview';
 import { useTemplate } from '../../features/templates/useTemplates';
 import { ROUTES } from '../../config/site';
+import { getTemplate } from '../../designs/registry';
 import { getErrorMessage } from '../../services/http';
 
 export function TemplatePreviewPage() {
@@ -13,10 +14,16 @@ export function TemplatePreviewPage() {
   const { requireAuth } = useAuth();
   const { data: template, error, loading } = useTemplate(key);
 
+  // Key backend dạng snake_case (minimalism_dark_red), slug trong registry dạng kebab-case
+  const localTemplate = key ? getTemplate(key.replace(/_/g, '-')) : undefined;
+
   const createWithTemplate = () => {
     if (!template) return;
     requireAuth(() => navigate(ROUTES.create, { state: { templateKey: template.key } }));
   };
+
+  // Mẫu có giao diện thật: xem ở trang demo toàn màn hình
+  if (localTemplate) return <Navigate to={`${ROUTES.templates}/${localTemplate.meta.slug}/demo`} replace />;
 
   return (
     <Container size="lg" py="xl">

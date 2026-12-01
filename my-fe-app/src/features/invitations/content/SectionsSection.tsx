@@ -1,4 +1,22 @@
-import { Alert, Button, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { ActionIcon, Alert, Button, Card, Checkbox, Group, Stack, Text, Title } from '@mantine/core';
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { IconGripVertical } from '@tabler/icons-react';
 import { useState } from 'react';
 import { useTemplate } from '../../templates/useTemplates';
 import { SECTION_LABELS } from '../../templates/templateHelpers';
@@ -7,39 +25,87 @@ import type { SectionKey } from '../../../services/template.service';
 import { saveErrorMessage } from '../invitationHelpers';
 import type { SectionProps } from './shared';
 
+type RowProps = {
+  id: SectionKey;
+  checked: boolean;
+  onToggle: () => void;
+};
+
+// Một dòng phần của thiệp. Chỉ icon tay nắm mới kéo được, checkbox vẫn bấm bình thường.
+function SortableRow({ id, checked, onToggle }: RowProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+  });
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+        zIndex: isDragging ? 1 : undefined,
+        position: 'relative',
+      }}
+    >
+      <Group wrap="nowrap" gap="sm">
+        <ActionIcon
+          ref={setActivatorNodeRef}
+          variant="subtle"
+          color="gray"
+          aria-label={`Kéo ${SECTION_LABELS[id]}`}
+          style={{ cursor: 'grab', touchAction: 'none' }}
+          {...attributes}
+          {...listeners}
+        >
+          <IconGripVertical size={18} />
+        </ActionIcon>
+        <Checkbox
+          color="pink"
+          label={SECTION_LABELS[id]}
+          checked={checked}
+          onChange={onToggle}
+          styles={{ label: { color: checked ? undefined : 'gray' } }}
+        />
+      </Group>
+    </div>
+  );
+}
+
 export function SectionsSection({ invitation, etag, onChanged }: SectionProps) {
   const { data: template, loading } = useTemplate(invitation.template_key);
   const saved: SectionKey[] = invitation.content.appearance?.sections ?? [];
-  const [chosen, setChosen] = useState<SectionKey[]>(saved);
+  // Thứ tự của tất cả phần: phần đã lưu trước, phần mẫu có nhưng chưa lưu nối sau
+  const [order, setOrder] = useState<SectionKey[]>(saved);
+  // Các phần đang hiển thị (bỏ tick là ẩn)
+  const [shown, setShown] = useState<SectionKey[]>(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  const dirty = JSON.stringify(chosen) !== JSON.stringify(saved);
   const allowed: SectionKey[] = template?.manifest.sections ?? [];
-  const hidden = allowed.filter((s) => !chosen.includes(s));
+  const rows: SectionKey[] = [...order, ...allowed.filter((s) => !order.includes(s))];
+  const chosen = rows.filter((s) => shown.includes(s));
 
-  const show = (s: SectionKey) => {
+  const dirty = JSON.stringify(chosen) !== JSON.stringify(saved);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const toggle = (s: SectionKey) => {
     setDone(false);
-    setChosen((xs) => [...xs, s]);
+    setShown((xs) => (xs.includes(s) ? xs.filter((x) => x !== s) : [...xs, s]));
   };
-  const hide = (s: SectionKey) => {
+
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = rows.indexOf(active.id as SectionKey);
+    const to = rows.indexOf(over.id as SectionKey);
+    if (from < 0 || to < 0) return;
     setDone(false);
-    setChosen((xs) => xs.filter((x) => x !== s));
-  };
-  const move = (index: number, dir: -1 | 1) => {
-    const target = index + dir;
-    if (target < 0 || target >= chosen.length) return;
-    setDone(false);
-    setChosen((xs) => {
-      const next = [...xs];
-      const a = next[index];
-      const b = next[target];
-      if (!a || !b) return xs;
-      next[index] = b;
-      next[target] = a;
-      return next;
-    });
+    setOrder(arrayMove(rows, from, to));
   };
 
   const save = async (next: InvitationDto['content']['appearance']['sections']) => {
@@ -68,42 +134,17 @@ export function SectionsSection({ invitation, etag, onChanged }: SectionProps) {
 
       <Card withBorder radius="md" padding="md">
         <Stack gap="sm">
-          <Text fw={600}>Đang hiển thị (theo thứ tự)</Text>
+          <Text fw={600}>Kéo để đổi thứ tự, bỏ tick để ẩn</Text>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={rows} strategy={verticalListSortingStrategy}>
+              {rows.map((s) => (
+                <SortableRow key={s} id={s} checked={shown.includes(s)} onToggle={() => toggle(s)} />
+              ))}
+            </SortableContext>
+          </DndContext>
           {chosen.length === 0 && <Text c="dimmed" fz="sm">Chưa có phần nào được hiển thị.</Text>}
-          {chosen.map((s, i) => (
-            <Group key={s} justify="space-between">
-              <Text>{SECTION_LABELS[s]}</Text>
-              <Group gap="xs">
-                <Button size="xs" variant="subtle" color="gray" disabled={i === 0} onClick={() => move(i, -1)}>
-                  Lên
-                </Button>
-                <Button size="xs" variant="subtle" color="gray" disabled={i === chosen.length - 1} onClick={() => move(i, 1)}>
-                  Xuống
-                </Button>
-                <Button size="xs" variant="subtle" color="red" onClick={() => hide(s)}>
-                  Ẩn
-                </Button>
-              </Group>
-            </Group>
-          ))}
         </Stack>
       </Card>
-
-      {hidden.length > 0 && (
-        <Card withBorder radius="md" padding="md">
-          <Stack gap="sm">
-            <Text fw={600}>Đang ẩn</Text>
-            {hidden.map((s) => (
-              <Group key={s} justify="space-between">
-                <Text c="dimmed">{SECTION_LABELS[s]}</Text>
-                <Button size="xs" variant="light" color="pink" onClick={() => show(s)}>
-                  Hiện
-                </Button>
-              </Group>
-            ))}
-          </Stack>
-        </Card>
-      )}
 
       <Group justify="flex-end">
         <Button color="pink" radius="md" loading={saving} disabled={!dirty || saving} onClick={() => void save(chosen)}>

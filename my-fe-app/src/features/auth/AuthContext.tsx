@@ -14,11 +14,27 @@ function toUser(dto: UserDto): AuthUser {
   };
 }
 
+// Backend chuyển về /dang-nhap?oauth_error=<mã> khi đăng nhập Google lỗi
+const OAUTH_ERROR_MESSAGES: Record<string, string> = {
+  cancelled: 'Bạn đã hủy đăng nhập Google.',
+  invalid_state: 'Phiên đăng nhập Google đã hết hạn, vui lòng thử lại.',
+  oauth_failed: 'Không xác thực được với Google, vui lòng thử lại.',
+};
+
+// Đọc lỗi OAuth lúc khởi tạo, trước khi route đổi URL về trang chủ
+function readOauthError(): string | null {
+  const code = new URLSearchParams(window.location.search).get('oauth_error');
+  if (!code) return null;
+  return OAUTH_ERROR_MESSAGES[code] ?? 'Đăng nhập Google chưa thành công, vui lòng thử lại.';
+}
+
 type AuthContextValue = {
   user: AuthUser | null;
   // true khi đang khôi phục phiên lúc tải trang: chưa biết có đăng nhập hay không
   checking: boolean;
   authMode: AuthMode | null;
+  // Lỗi từ lần đăng nhập Google vừa thất bại, null nếu không có
+  oauthError: string | null;
   openAuth: (mode?: AuthMode, onSuccess?: () => void) => void;
   switchAuth: (mode: AuthMode) => void;
   closeAuth: () => void;
@@ -34,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [checking, setChecking] = useState(true);
   const [authMode, setAuthMode] = useState<AuthMode | null>(null);
+  const [oauthError, setOauthError] = useState<string | null>(readOauthError);
   // Hành động cần làm sau khi đăng nhập xong, ví dụ đi tới trang tạo thiệp
   const afterAuthRef = useRef<(() => void) | null>(null);
   const restoredRef = useRef(false);
@@ -69,16 +86,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Đổi qua lại giữa đăng nhập và đăng ký, không xóa hành động đang chờ
-  const switchAuth = useCallback((mode: AuthMode) => setAuthMode(mode), []);
+  const switchAuth = useCallback((mode: AuthMode) => {
+    setOauthError(null);
+    setAuthMode(mode);
+  }, []);
 
   const closeAuth = useCallback(() => {
     afterAuthRef.current = null;
+    setOauthError(null);
     setAuthMode(null);
   }, []);
 
   const finishAuth = useCallback(() => {
     const next = afterAuthRef.current;
     afterAuthRef.current = null;
+    setOauthError(null);
     setAuthMode(null);
     next?.();
   }, []);
@@ -127,6 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       checking,
       authMode,
+      oauthError,
       openAuth,
       switchAuth,
       closeAuth,
@@ -135,7 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register,
       logout,
     }),
-    [user, checking, authMode, openAuth, switchAuth, closeAuth, requireAuth, login, register, logout],
+    [user, checking, authMode, oauthError, openAuth, switchAuth, closeAuth, requireAuth, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

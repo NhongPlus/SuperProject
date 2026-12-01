@@ -1,4 +1,8 @@
-import { Alert, Button, Card, FileButton, Group, Image, NumberInput, Select, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { Alert, Button, Card, FileButton, Group, Image, Select, SimpleGrid, Stack, Text, TextInput, Textarea, Title } from '@mantine/core';
+import { MonthPickerInput } from '@mantine/dates';
+import { IconUpload } from '@tabler/icons-react';
+import dayjs from 'dayjs';
+import 'dayjs/locale/vi';
 import { useState } from 'react';
 import { useMedia } from '../useMedia';
 import { invitationService, type LoveStoryItemDto } from '../../../services/invitation.service';
@@ -140,24 +144,21 @@ export function LoveStorySection({ invitation, etag, onChanged }: SectionProps) 
                 value={it.description ?? ''}
                 onChange={(e) => update(i, { description: e.currentTarget.value })}
               />
-              <Group grow align="flex-start">
-                <NumberInput
-                  label="Năm"
-                  min={1900}
-                  max={2100}
-                  allowDecimal={false}
-                  value={it.year ?? ''}
-                  onChange={(v) => update(i, { year: typeof v === 'number' ? v : null })}
-                />
-                <NumberInput
-                  label="Tháng"
-                  min={1}
-                  max={12}
-                  allowDecimal={false}
-                  value={it.month ?? ''}
-                  onChange={(v) => update(i, { month: typeof v === 'number' ? v : null })}
-                />
-              </Group>
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" verticalSpacing="sm">
+              <MonthPickerInput
+                label="Tháng, năm"
+                placeholder="Chọn tháng và năm"
+                locale="vi"
+                valueFormat="MM/YYYY"
+                minDate={new Date(1900, 0, 1)}
+                maxDate={new Date(2100, 11, 31)}
+                clearable
+                value={it.year && it.month ? new Date(it.year, it.month - 1, 1) : null}
+                onChange={(d) => {
+                  const date = d ? dayjs(d) : null;
+                  update(i, { year: date ? date.year() : null, month: date ? date.month() + 1 : null });
+                }}
+              />
 
               <Stack gap={4}>
                 <Text fz="sm" fw={600}>Ảnh</Text>
@@ -174,7 +175,15 @@ export function LoveStorySection({ invitation, etag, onChanged }: SectionProps) 
                 <Group gap="xs">
                   <FileButton accept="image/jpeg,image/png,image/webp,image/avif" onChange={(file) => file && void uploadFor(i, file)}>
                     {(props) => (
-                      <Button {...props} size="xs" variant="light" color="pink" loading={uploadingIndex === i}>
+                      <Button
+                        {...props}
+                        size="xs"
+                        variant="light"
+                        color="pink"
+                        leftSection={<IconUpload size={14} />}
+                        loading={uploadingIndex === i}
+                        disabled={uploadingIndex !== null && uploadingIndex !== i}
+                      >
                         Tải ảnh mới
                       </Button>
                     )}
@@ -186,6 +195,7 @@ export function LoveStorySection({ invitation, etag, onChanged }: SectionProps) 
                   )}
                 </Group>
               </Stack>
+              </SimpleGrid>
 
               {problems[i] && (
                 <Text fz="sm" c="red">

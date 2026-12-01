@@ -24,6 +24,8 @@ export interface WeddingData {
   gifts: { role: string; bank: string; account: string; holder: string; qrSrc: string }[];
   guestbook: { name: string; message: string; time: string }[];
   footerLine: string;
+  /** Nhạc nền. Không có thì không hiện nút nhạc */
+  music?: string;
 }
 
 export const weddingData: WeddingData = {
@@ -81,7 +83,6 @@ export const weddingData: WeddingData = {
 };
 
 const ASSET = '/images/themes/minimalism-dark-red';
-const MUSIC_SRC = '/audio/wedding-music.mp3'; // đặt file nhạc vào public/audio/
 
 /* ---------- Tiện ích ---------- */
 
@@ -139,7 +140,7 @@ function Header({ data }: { data: WeddingData }) {
         <img className="mdr-env-bg" src={`${ASSET}/envelope-background.webp`} alt="" aria-hidden="true" />
         <div className="mdr-env-photo-wrap">
           <div className="mdr-env-photo">
-            <img src={data.heroPhoto} alt={`${data.groom.short} & ${data.bride.short}`} />
+            {data.heroPhoto && <img src={data.heroPhoto} alt={`${data.groom.short} & ${data.bride.short}`} />}
           </div>
         </div>
         <img className="mdr-env-flower" src={`${ASSET}/flower2-decoration.webp`} alt="" aria-hidden="true" />
@@ -422,7 +423,7 @@ function GiftBox({ gifts }: { gifts: WeddingData['gifts'] }) {
           {gifts.map((g) => (
             <div key={g.holder} className="mdr-qr-card">
               <h4>{g.role} - {g.holder}</h4>
-              <img src={g.qrSrc} alt={`QR ${g.role}`} />
+              {g.qrSrc && <img src={g.qrSrc} alt={`QR ${g.role}`} />}
               <p>{g.bank}</p>
               <p className="mono">{g.account}</p>
               <p className="bold">{g.holder}</p>
@@ -488,7 +489,7 @@ function useAutoScroll(enabled: boolean) {
 }
 
 // Nút nhạc nổi góc dưới bên trái. Nhạc chỉ bật khi người xem bấm (trình duyệt chặn tự phát).
-function MusicButton() {
+function MusicButton({ src }: { src: string }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
 
@@ -506,7 +507,7 @@ function MusicButton() {
     <>
       <audio
         ref={audioRef}
-        src={MUSIC_SRC}
+        src={src}
         loop
         preload="none"
         onPlay={() => setPlaying(true)}
@@ -543,18 +544,18 @@ export default function MinimalismDarkRedInvitation({
       <main className="mdr-root">
         <Header data={data} />
         <CeremonyCard data={data} />
-        <AlbumSection photos={data.photos} />
+        {data.photos.length > 0 && <AlbumSection photos={data.photos} />}
         <ReceptionCard data={data} />
         <VenueMap data={data} />
-        <DressCode items={data.dressCode} />
-        <ScheduleCard items={data.schedule} />
-        <Guestbook seed={data.guestbook} />
-        <GiftBox gifts={data.gifts} />
+        {data.dressCode.length > 0 && <DressCode items={data.dressCode} />}
+        {data.schedule.length > 0 && <ScheduleCard items={data.schedule} />}
+        {data.guestbook.length > 0 && <Guestbook seed={data.guestbook} />}
+        {data.gifts.length > 0 && <GiftBox gifts={data.gifts} />}
         <footer className="mdr-footer">
           <p>{data.footerLine}</p>
         </footer>
       </main>
-      {!embedded && <MusicButton />}
+      {!embedded && data.music && <MusicButton src={data.music} />}
     </div>
   );
 }

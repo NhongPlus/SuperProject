@@ -9,6 +9,7 @@ import { checkPassword, isPasswordValid } from './passwordRules';
 import buttons from '../../styles/buttons.module.css';
 import styles from './auth.module.css';
 import { passwordFieldClassNames, textFieldClassNames } from './fieldClassNames';
+import { GoogleSignIn } from './GoogleSignIn';
 
 
 type Props = { onSwitch: () => void };
@@ -92,6 +93,8 @@ export function RegisterForm({ onSwitch }: Props) {
           {submit.loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}
         </button>
       </form>
+
+      <GoogleSignIn />
 
       <p className={styles.switch}>
         Đã có tài khoản?{' '}
